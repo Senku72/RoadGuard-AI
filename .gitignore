@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Flask & Database
+.env
+instance/*.db
+instance/*.sqlite
+instance/sessions/
+
+# Uploads & Generated User Reports
+static/uploads/originals/*
+static/uploads/annotated/*
+!static/uploads/.gitkeep
+generated_reports/*
+!generated_reports/.gitkeep
+
+# Raw Multi-GB Dataset Archives (keep curated dataset/ files & YOLO splits tracked)
+dataset/raw/
+runs/
+
+# IDE
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
