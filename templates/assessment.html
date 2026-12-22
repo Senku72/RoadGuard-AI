@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% set is_landing = false %}
+
+{% block title %}Damage Assessment — RoadGuard AI{% endblock %}
+{% block page_heading %}Road Damage Assessment{% endblock %}
+{% block page_subheading %}Explainable heuristic severity analysis &amp; maintenance guidance{% endblock %}
+
+{% block content %}
+{% if not assessment_data %}
+<div class="rg-card p-5 text-center mb-4">
+  <i class="bi bi-clipboard2-pulse display-4 text-info opacity-75 d-block mb-3"></i>
+  <h2 class="h4 fw-bold text-white mb-2">No Detection Assessment Selected</h2>
+  <p class="text-secondary mx-auto mb-4" style="max-width: 540px;">
+    Run an AI road damage detection first or inspect a submitted report to view its detailed
+    heuristic severity assessment, repair priority, and suggested maintenance action.
+  </p>
+  <div class="d-flex justify-content-center gap-2 flex-wrap">
+    <a href="{{ url_for('detection.detection_page') }}" class="btn btn-rg-primary">
+      <i class="bi bi-cpu me-1"></i>Go to AI Detection
+    </a>
+    <a href="{{ url_for('reports.manage_reports') }}" class="btn btn-rg-outline">
+      <i class="bi bi-kanban me-1"></i>Browse Saved Reports
+    </a>
+  </div>
+</div>
+{% else %}
+{% set info = assessment_data.assessment %}
+<div class="row g-4 mb-4">
+  <!-- Assessment KPI Summary -->
+  <div class="col-md-6 col-xl-3">
+    <div class="rg-card rg-kpi-card h-100">
+      <div class="rg-kpi-label">Damage Category</div>
+      <div class="h5 fw-bold text-white mt-2 mb-1">{{ info.primary_category }}</div>
+      <div class="small text-secondary">Primary detected surface defect</div>
+    </div>
+  </div>
+  <div class="col-md-6 col-xl-3">
+    <div class="rg-card rg-kpi-card h-100">
+      <div class="rg-kpi-label">Number of Detections</div>
+      <div class="rg-kpi-value font-mono">{{ assessment_data.total_detections }}</div>
+      <div class="small text-secondary">Coverage: {{ info.area_coverage_pct }}% of frame</div>
+    </div>
+  </div>
+  <div class="col-md-6 col-xl-3">
+    <div class="rg-card rg-kpi-card h-100">
+      <div class="rg-kpi-label">Confidence Score</div>
+      <div class="rg-kpi-value font-mono text-info">
+        {% if assessment_data.total_detections > 0 %}{{ (info.mean_confidence * 100) | round(1) }}%{% else %}N/A{% endif %}
+      </div>
+      <div class="small text-secondary">
+        {% if assessment_data.total_detections > 0 %}Peak: {{ (info.max_confidence * 100) | round(1) }}%{% else %}No detections recorded{% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6 col-xl-3">
+    <div class="rg-card rg-kpi-card h-100">
+      <div class="rg-kpi-label">Severity Level</div>
+      <div class="mt-2 mb-1">
+        <span class="rg-badge rg-sev-{{ info.severity | lower }} fs-6 px-3 py-2">{{ info.severity }}</span>
+      </div>
+      <div class="small text-secondary font-mono">Heuristic Index: {{ info.severity_score }} / 100</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <!-- Repair Priority, Suggested Action & Explainable Factors -->
+  <div class="col-lg-7">
+    <div class="rg-card h-100">
+      <div class="rg-card-header">
+        <h2 class="h6 fw-bold mb-0 text-white"><i class="bi bi-wrench-adjustable text-info me-2"></i>Maintenance &amp; Priority Analysis</h2>
+        {% if source_type == 'run' and assessment_data.run_id %}
+          <a href="{{ url_for('reports.submit_report', run_id=assessment_data.run_id) }}" class="btn btn-sm btn-rg-primary">
+            <i class="bi bi-flag me-1"></i>Create Report from Assessment
+          </a>
+        {% elif source_type == 'report' and assessment_data.report_id %}
+          <a href="{{ url_for('reports.report_details', report_id=assessment_data.report_id) }}" class="btn btn-sm btn-rg-outline">
+            View Report {{ assessment_data.report_id }}
+          </a>
+        {% endif %}
+      </div>
+      <div class="rg-card-body">
+        <div class="p-3 rounded-3 mb-3" style="background: rgba(14,165,233,0.09); border: 1px solid var(--rg-border-strong);">
+          <div class="small text-info text-uppercase fw-bold mb-1">Repair Priority</div>
+          <div class="h5 fw-bold text-white mb-1">{{ info.repair_priority }}</div>
+          <div class="small text-light opacity-75">{{ info.severity_description }}</div>
+        </div>
+
+        <div class="mb-4">
+          <h3 class="h6 fw-bold text-white mb-2">Suggested Maintenance Action</h3>
+          <p class="text-secondary small mb-0">{{ info.suggested_action }}</p>
+        </div>
+
+        <div class="mb-4">
+          <h3 class="h6 fw-bold text-white mb-2">Explainable Heuristic Breakdown</h3>
+          <ul class="list-unstyled mb-0">
+            {% for factor in info.explanation_factors %}
+            <li class="d-flex align-items-start gap-2 small text-light mb-2">
+              <i class="bi bi-check2-circle text-info mt-1"></i>
+              <span>{{ factor }}</span>
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+
+        <!-- Explicit Non-Certification Disclaimer -->
+        <div class="p-3 rounded-3 border" style="background: rgba(245,158,11,0.08); border-color: rgba(245,158,11,0.3) !important;">
+          <div class="d-flex gap-2 align-items-start">
+            <i class="bi bi-info-circle text-warning mt-1"></i>
+            <div class="small text-secondary">
+              <strong class="text-warning">Methodology Scope Notice:</strong> {{ info.disclaimer }}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Visual Evidence + Severity Reference -->
+  <div class="col-lg-5 d-flex flex-column gap-4">
+    <div class="rg-card">
+      <div class="rg-card-header">
+        <h2 class="h6 fw-bold mb-0 text-white"><i class="bi bi-image text-info me-2"></i>Inspected Road Image</h2>
+      </div>
+      <div class="rg-card-body">
+        {% set preview_rel = assessment_data.annotated_image_path or assessment_data.original_image_path %}
+        {% if preview_rel %}
+          <div class="rg-image-frame">
+            <img src="{{ url_for('static', filename=preview_rel) }}" alt="Inspected road surface">
+          </div>
+        {% else %}
+          <div class="text-secondary small text-center py-4">No image stored for this record.</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="rg-card">
+      <div class="rg-card-header">
+        <h2 class="h6 fw-bold mb-0 text-white"><i class="bi bi-layers text-info me-2"></i>Severity Classification Rubric</h2>
+      </div>
+      <div class="rg-card-body d-flex flex-column gap-2">
+        <div class="p-2 px-3 rounded-3 d-flex align-items-center justify-content-between" style="background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.28);">
+          <span class="rg-badge rg-sev-low">LOW</span>
+          <span class="small text-light">Minor visible damage.</span>
+        </div>
+        <div class="p-2 px-3 rounded-3 d-flex align-items-center justify-content-between" style="background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.28);">
+          <span class="rg-badge rg-sev-medium">MEDIUM</span>
+          <span class="small text-light">Moderate damage requiring maintenance.</span>
+        </div>
+        <div class="p-2 px-3 rounded-3 d-flex align-items-center justify-content-between" style="background: rgba(239,68,68,0.08); border: 1px solid rgba(239,68,68,0.3);">
+          <span class="rg-badge rg-sev-high">HIGH</span>
+          <span class="small text-light">Significant visible damage requiring urgent inspection.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if recent_runs %}
+<div class="rg-card mt-4">
+  <div class="rg-card-header">
+    <h2 class="h6 fw-bold mb-0 text-white"><i class="bi bi-clock-history text-info me-2"></i>Recent AI Detection Sessions</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="table rg-table">
+      <thead>
+        <tr>
+          <th>Session ID</th>
+          <th>Primary Category</th>
+          <th>Detections</th>
+          <th>Severity</th>
+          <th>Created</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for run in recent_runs %}
+        <tr>
+          <td class="font-mono small text-info">{{ run.run_id[:8] }}...</td>
+          <td>{{ run.assessment.primary_category }}</td>
+          <td class="font-mono">{{ run.total_detections }}</td>
+          <td><span class="rg-badge rg-sev-{{ run.assessment.severity | lower }}">{{ run.assessment.severity }}</span></td>
+          <td class="small text-secondary">{{ run.created_at }}</td>
+          <td>
+            <a href="{{ url_for('main.assessment', run_id=run.run_id) }}" class="btn btn-sm btn-rg-outline">Load</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

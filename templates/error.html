@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% set is_landing = false %}
+
+{% block title %}{{ title }} — RoadGuard AI{% endblock %}
+{% block page_heading %}Error {{ code }}{% endblock %}
+{% block page_subheading %}RoadGuard AI System Notice{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-5">
+  <div class="col-lg-6">
+    <div class="rg-card text-center p-5">
+      <div class="display-4 fw-bold text-info font-mono mb-2">{{ code }}</div>
+      <h2 class="h4 fw-bold text-white mb-3">{{ title }}</h2>
+      <p class="text-secondary mb-4">{{ message }}</p>
+      <div class="d-flex justify-content-center gap-2">
+        <a href="{{ url_for('main.index') }}" class="btn btn-rg-outline">Back to Home</a>
+        <a href="{{ url_for('admin.dashboard') }}" class="btn btn-rg-primary">Open Dashboard</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

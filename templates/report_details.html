@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% set is_landing = false %}
+
+{% block title %}{{ report.report_id }} — RoadGuard AI{% endblock %}
+{% block page_heading %}Report {{ report.report_id }}{% endblock %}
+{% block page_subheading %}{{ report.road_name }} • {{ report.locality }}, {{ report.city }}{% endblock %}
+
+{% block topbar_actions %}
+<a href="{{ url_for('reports.download_report_pdf', report_id=report.report_id) }}" class="btn btn-sm btn-rg-primary">
+  <i class="bi bi-file-earmark-pdf me-1"></i>Download PDF Report
+</a>
+<a href="{{ url_for('reports.manage_reports') }}" class="btn btn-sm btn-rg-outline">
+  <i class="bi bi-arrow-left me-1"></i>All Reports
+</a>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <!-- Left Column: Report Metadata, Images & Detections -->
+  <div class="col-lg-8 d-flex flex-column gap-4">
+    <div class="rg-card">
+      <div class="rg-card-header flex-wrap">
+        <div class="d-flex align-items-center gap-2">
+          <span class="font-mono fw-bold text-info">{{ report.report_id }}</span>
+          <span class="rg-badge rg-sev-{{ report.severity | lower }}">{{ report.severity }}</span>
+          {% set status_slug = report.status | lower | replace(' ', '-') %}
+          <span class="rg-badge rg-status-{{ status_slug }}">{{ report.status }}</span>
+        </div>
+        <span class="small text-secondary font-mono">{{ report.created_at.strftime('%Y-%m-%d %H:%M UTC') }}</span>
+      </div>
+      <div class="rg-card-body">
+        <div class="row g-3 small">
+          <div class="col-md-4">
+            <div class="text-secondary">Reporter Name</div>
+            <div class="fw-semibold text-white">{{ report.reporter_name }}</div>
+          </div>
+          <div class="col-md-4">
+            <div class="text-secondary">Road Name</div>
+            <div class="fw-semibold text-white">{{ report.road_name }}</div>
+          </div>
+          <div class="col-md-4">
+            <div class="text-secondary">Locality / City / State</div>
+            <div class="fw-semibold text-white">{{ report.locality }}, {{ report.city }}, {{ report.state }}</div>
+          </div>
+          <div class="col-md-4">
+            <div class="text-secondary">Damage Category</div>
+            <div class="fw-semibold text-info">{{ report.damage_category }}</div>
+          </div>
+          <div class="col-md-4">
+            <div class="text-secondary">Mean AI Confidence</div>
+            <div class="fw-semibold font-mono text-white">
+              {% if report.confidence_score is not none %}{{ (report.confidence_score * 100) | round(1) }}%{% else %}N/A{% endif %}
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="text-secondary">GPS Coordinates</div>
+            <div class="fw-semibold font-mono text-white">
+              {% if report.has_valid_coordinates %}{{ report.latitude }}, {{ report.longitude }}{% else %}Not provided{% endif %}
+            </div>
+          </div>
+          <div class="col-12">
+            <div class="text-secondary">Field Description</div>
+            <div class="text-light">{{ report.description or 'No additional description submitted.' }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Road Photographs -->
+    <div class="rg-card">
+      <div class="rg-card-header">
+        <h2 class="h6 fw-bold mb-0 text-white"><i class="bi bi-images text-info me-2"></i>Visual Inspection Evidence</h2>
+      </div>
+      <div class="rg-card-body">
+        <div class="row g-3">
+          {% if report.image_path %}
+          <div class="{% if report.annotated_image_path %}col-md-6{% else %}col-12{% endif %}">
+            <div class="small text-secondary mb-1">Original Uploaded Image</div>
+            <div class="rg-image-frame">
+              <img src="{{ url_for('static', filename=report.image_path) }}" alt="Original road damage image">
+            </div>
+          </div>
+          {% endif %}
+          {% if report.annotated_image_path %}
+          <div class="col-md-6">
+            <div class="small text-info mb-1">AI Annotated Image</div>
+            <div class="rg-image-frame">
+              <img src="{{ url_for('static', filename=report.annotated_image_path) }}" alt="Annotated road damage image">
+            </div>
+          </div>
+          {% endif %}
+          {% if not report.image_path and not report.annotated_image_path %}
+          <div class="col-12 text-center text-secondary py-4">No photograph attached.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- AI Detections Table -->
+    <div class="rg-card">
+      <div class="rg-card-header">
+        <h2 class="h6 fw-bold mb-0 text-white"><i class="bi bi-bounding-box text-info me-2"></i>Recorded AI Detections ({{ report.detections | length }})</h2>
+        <a href="{{ url_for('main.assessment', report_id=report.report_id) }}" class="btn btn-sm btn-rg-outline">Full Assessment</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table rg-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Damage Class</th>
+              <th>Confidence</th>
+              <th>Bounding Box</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if report.detections %}
+              {% for det in report.detections %}
+              <tr>
+                <td class="font-mono text-secondary">{{ loop.index }}</td>
+                <td class="fw-semibold text-white">{{ det.damage_class }}</td>
+                <td class="font-mono text-info">{{ (det.confidence * 100) | round(1) }}%</td>
+                <td class="font-mono small text-secondary">{{ det.bounding_box }}</td>
+              </tr>
+              {% endfor %}
+            {% else %}
+              <tr>
+                <td colspan="4" class="text-center text-secondary py-3">
+                  No automated AI detections linked to this report.
+                </td>
+              </tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Column: Admin Controls, Maintenance & Remarks -->
+  <div class="col-lg-4 d-flex flex-column gap-4">
+    <div class="rg-card">
+      <div class="rg-card-header">
+        <h2 class="h6 fw-bold mb-0 text-white"><i class="bi bi-sliders text-info me-2"></i>Admin Status Control</h2>
+      </div>
+      <div class="rg-card-body">
+        <form method="POST" action="{{ url_for('reports.update_report_status', report_id=report.report_id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-3">
+            <label for="statusUpdate" class="form-label small">Workflow Status</label>
+            <select id="statusUpdate" name="status" class="form-select">
+              {% for st in valid_statuses %}
+                <option value="{{ st }}" {% if report.status == st %}selected{% endif %}>{{ st }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-3">
+            <label for="statusRemark" class="form-label small">Optional Remark with Status Update</label>
+            <textarea id="statusRemark" name="remark" class="form-control" rows="2" placeholder="e.g., Field crew dispatched for patching..."></textarea>
+          </div>
+          <button type="submit" class="btn btn-rg-primary w-100">
+            <i class="bi bi-check2-square me-1"></i>Update Status
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <div class="rg-card">
+      <div class="rg-card-header">
+        <h2 class="h6 fw-bold mb-0 text-white"><i class="bi bi-tools text-info me-2"></i>Maintenance Guidance</h2>
+      </div>
+      <div class="rg-card-body">
+        <div class="small text-info fw-semibold mb-1">{{ sev_profile.priority }}</div>
+        <p class="small text-secondary mb-3">{{ recommended_action }}</p>
+        <div class="small text-muted border-top pt-2" style="border-color: var(--rg-border) !important;">
+          {{ disclaimer }}
+        </div>
+      </div>
+    </div>
+
+    <div class="rg-card">
+      <div class="rg-card-header">
+        <h2 class="h6 fw-bold mb-0 text-white"><i class="bi bi-chat-left-text text-info me-2"></i>Administrative Remarks</h2>
+      </div>
+      <div class="rg-card-body">
+        <form method="POST" action="{{ url_for('reports.add_report_remark', report_id=report.report_id) }}" class="mb-3">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-2">
+            <textarea name="remark" class="form-control form-control-sm" rows="2" required placeholder="Add engineering inspection note..."></textarea>
+          </div>
+          <button type="submit" class="btn btn-sm btn-rg-outline w-100">Add Remark</button>
+        </form>
+
+        {% if report.remarks %}
+          <div class="d-flex flex-column gap-2">
+            {% for rem in report.remarks %}
+            <div class="p-2 px-3 rounded-3 rg-subsurface">
+              <div class="small text-white mb-1">{{ rem.remark }}</div>
+              <div class="small text-muted font-mono">{{ rem.created_at.strftime('%Y-%m-%d %H:%M UTC') }}</div>
+            </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="small text-secondary">No administrative remarks logged yet.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

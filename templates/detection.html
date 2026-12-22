@@ -1,0 +1,400 @@
+{% extends "base.html" %}
+{% set is_landing = false %}
+
+{% block title %}AI Damage Detection — RoadGuard AI{% endblock %}
+{% block page_heading %}AI Road Damage Detection{% endblock %}
+{% block page_subheading %}Upload road imagery for YOLOv8 pothole &amp; crack localization{% endblock %}
+
+{% block content %}
+<!-- Model Configuration Banner -->
+{% if not model_status.configured %}
+<div class="alert alert-warning border border-warning-subtle mb-4" role="alert">
+  <div class="d-flex align-items-start gap-3">
+    <i class="bi bi-exclamation-triangle-fill fs-4 text-warning mt-1"></i>
+    <div>
+      <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+        <span class="badge bg-warning text-dark font-mono text-uppercase">{{ model_status.status }}</span>
+        <strong>Trained Road Damage Weights Unavailable</strong>
+      </div>
+      <p class="mb-2 small">{{ model_status.message }}</p>
+      <div class="small font-mono">
+        Expected weights path: <code>models/best.pt</code> | Classes: {{ model_status.expected_classes | join(', ') }}
+      </div>
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="rg-card p-3 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+  <div class="d-flex align-items-center gap-2">
+    <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
+      <i class="bi bi-check-circle-fill me-1"></i>Model Ready
+    </span>
+    <span class="small text-secondary">Loaded trained RDD2022 weights from <code class="text-info">models/best.pt</code></span>
+  </div>
+  <div class="small font-mono text-secondary">
+    Classes: {{ model_status.loaded_classes | join(', ') }} ({{ model_status.file_size_mb }} MB)
+  </div>
+</div>
+{% endif %}
+
+<div class="row g-4">
+  <!-- Upload & Controls Column -->
+  <div class="col-lg-5">
+    <div class="rg-card h-100">
+      <div class="rg-card-header">
+        <h2 class="h6 fw-bold mb-0 text-white"><i class="bi bi-cloud-arrow-up text-info me-2"></i>Upload Road Surface Image</h2>
+        <span class="badge bg-dark border border-info-subtle text-info font-mono">JPG / PNG • Max {{ max_upload_mb }}MB</span>
+      </div>
+      <div class="rg-card-body">
+        <form id="detectionForm" enctype="multipart/form-data">
+          <input type="file" id="roadImageInput" name="image" accept=".jpg,.jpeg,.png,image/jpeg,image/png" class="d-none">
+
+          <div id="dropzone" class="rg-dropzone mb-3" tabindex="0" role="button" aria-label="Upload road image">
+            <i class="bi bi-image fs-1 text-info d-block mb-2"></i>
+            <div class="fw-semibold text-white mb-1">Drag &amp; drop a road photograph here</div>
+            <div class="small text-secondary mb-3">or click to browse from your computer</div>
+            <span class="btn btn-sm btn-rg-outline">Select Image File</span>
+            <div id="selectedFileName" class="small text-info font-mono mt-3"></div>
+          </div>
+
+          <div id="previewBox" class="mb-3 d-none">
+            <div class="small text-secondary fw-semibold mb-2">Selected Image Preview</div>
+            <div class="rg-image-frame" style="min-height: 200px;">
+              <img id="uploadPreviewImg" src="" alt="Selected road preview">
+            </div>
+          </div>
+
+          <div id="detectErrorBox" class="alert alert-danger d-none small mb-3" role="alert"></div>
+
+          <div class="d-grid gap-2">
+            <button
+              id="runDetectionBtn"
+              type="submit"
+              class="btn btn-rg-primary py-2"
+              {% if not model_status.configured %}disabled title="Configure trained RDD2022 weights at models/best.pt first"{% endif %}
+            >
+              <span id="detectBtnText"><i class="bi bi-cpu me-2"></i>Run AI Detection</span>
+              <span id="detectBtnSpinner" class="d-none">
+                <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                Analyzing Road Surface...
+              </span>
+            </button>
+            <a href="{{ url_for('reports.submit_report') }}" class="btn btn-rg-outline btn-sm">
+              <i class="bi bi-flag me-1"></i>Submit Manual Report Without Detection
+            </a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Results & Visual Comparison Column -->
+  <div class="col-lg-7">
+    <div class="rg-card h-100">
+      <div class="rg-card-header flex-wrap">
+        <h2 class="h6 fw-bold mb-0 text-white"><i class="bi bi-bounding-box-circles text-info me-2"></i>Detection Output &amp; Comparison</h2>
+        <div id="resultActionButtons" class="d-flex flex-wrap gap-2 {% if not latest_run %}d-none{% endif %}">
+          <a id="downloadAnnotatedBtn" href="{% if latest_run %}{{ url_for('detection.download_annotated', run_id=latest_run.run_id) }}{% else %}#{% endif %}" class="btn btn-sm btn-rg-outline">
+            <i class="bi bi-download me-1"></i>Download Annotated Image
+          </a>
+          <a id="viewAssessmentBtn" href="{% if latest_run %}{{ url_for('main.assessment', run_id=latest_run.run_id) }}{% else %}#{% endif %}" class="btn btn-sm btn-rg-outline">
+            <i class="bi bi-clipboard2-pulse me-1"></i>Assessment
+          </a>
+          <a id="attachReportBtn" href="{% if latest_run %}{{ url_for('reports.submit_report', run_id=latest_run.run_id) }}{% else %}#{% endif %}" class="btn btn-sm btn-rg-primary">
+            <i class="bi bi-flag me-1"></i>Attach to Report
+          </a>
+        </div>
+      </div>
+
+      <div class="rg-card-body">
+        <!-- Empty state before detection -->
+        <div id="emptyResultsState" class="text-center py-5 {% if latest_run %}d-none{% endif %}">
+          <i class="bi bi-radar display-5 text-info opacity-50 d-block mb-3"></i>
+          <h3 class="h6 fw-bold text-white">No Active Detection Output</h3>
+          <p class="small text-secondary mx-auto mb-0" style="max-width: 420px;">
+            Upload a road surface image and click <strong>Run AI Detection</strong> to inspect
+            bounding boxes, damage classes, confidence scores, and explainable severity.
+          </p>
+        </div>
+
+        <!-- Results State -->
+        <div id="resultsContainer" class="{% if not latest_run %}d-none{% endif %}">
+          <!-- Metric Strip -->
+          <div class="row g-2 mb-3">
+            <div class="col-6 col-sm-3">
+              <div class="p-3 rounded-3 rg-subsurface">
+                <div class="small text-secondary">Detections</div>
+                <div id="metricCount" class="h4 fw-bold font-mono text-white mb-0">
+                  {{ latest_run.total_detections if latest_run else 0 }}
+                </div>
+              </div>
+            </div>
+            <div class="col-6 col-sm-3">
+              <div class="p-3 rounded-3 rg-subsurface">
+                <div class="small text-secondary">Inference Time</div>
+                <div id="metricTime" class="h4 fw-bold font-mono text-info mb-0">
+                  {% if latest_run %}{{ latest_run.processing_time_ms }} ms{% else %}—{% endif %}
+                </div>
+              </div>
+            </div>
+            <div class="col-6 col-sm-3">
+              <div class="p-3 rounded-3 rg-subsurface">
+                <div class="small text-secondary">Mean Conf.</div>
+                <div id="metricConf" class="h4 fw-bold font-mono text-white mb-0">
+                  {% if latest_run and latest_run.detections %}{{ (latest_run.assessment.mean_confidence * 100) | round(1) }}%{% else %}0.0%{% endif %}
+                </div>
+              </div>
+            </div>
+            <div class="col-6 col-sm-3">
+              <div class="p-3 rounded-3 rg-subsurface">
+                <div class="small text-secondary">Severity</div>
+                <div id="metricSeverity" class="mt-1">
+                  {% if latest_run %}
+                    <span class="rg-badge rg-sev-{{ latest_run.assessment.severity | lower }}">{{ latest_run.assessment.severity }}</span>
+                  {% endif %}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Side-by-Side Original vs Annotated Comparison -->
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <div class="small fw-semibold text-secondary mb-1">Original Image</div>
+              <div class="rg-image-frame">
+                <img id="originalResultImg" src="{% if latest_run %}{{ url_for('static', filename=latest_run.original_image_path) }}{% endif %}" alt="Original road image">
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="small fw-semibold text-info mb-1">AI Annotated Image</div>
+              <div class="rg-image-frame">
+                <img id="annotatedResultImg" src="{% if latest_run %}{{ url_for('static', filename=latest_run.annotated_image_path) }}{% endif %}" alt="Annotated road image">
+              </div>
+            </div>
+          </div>
+
+          <!-- Detections Table -->
+          <div class="table-responsive rounded-3 border" style="border-color: var(--rg-border) !important;">
+            <table class="table rg-table table-hover align-middle">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Damage Class</th>
+                  <th>Confidence</th>
+                  <th>Bounding Box [x1, y1, x2, y2]</th>
+                </tr>
+              </thead>
+              <tbody id="detectionsTableBody">
+                {% if latest_run and latest_run.detections %}
+                  {% for det in latest_run.detections %}
+                  <tr>
+                    <td class="font-mono text-secondary">{{ loop.index }}</td>
+                    <td>
+                      <span class="fw-semibold text-white">{{ det.class_label }}</span>
+                    </td>
+                    <td>
+                      <div class="d-flex align-items-center gap-2">
+                        <span class="font-mono fw-semibold text-info">{{ det.confidence_pct }}%</span>
+                        <div class="progress flex-grow-1" style="height: 6px; min-width: 70px; background: rgba(148,163,184,0.16);">
+                          <div class="progress-bar bg-info" style="width: {{ det.confidence_pct }}%;"></div>
+                        </div>
+                      </div>
+                    </td>
+                    <td class="font-mono small text-secondary">[{{ det.bbox | join(', ') }}]</td>
+                  </tr>
+                  {% endfor %}
+                {% elif latest_run %}
+                  <tr>
+                    <td colspan="4" class="text-center text-secondary py-3">
+                      No road damage bounding boxes exceeded the configured confidence threshold.
+                    </td>
+                  </tr>
+                {% endif %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  "use strict";
+
+  const form = document.getElementById("detectionForm");
+  const fileInput = document.getElementById("roadImageInput");
+  const dropzone = document.getElementById("dropzone");
+  const selectedFileName = document.getElementById("selectedFileName");
+  const previewBox = document.getElementById("previewBox");
+  const previewImg = document.getElementById("uploadPreviewImg");
+  const errorBox = document.getElementById("detectErrorBox");
+  const runBtn = document.getElementById("runDetectionBtn");
+  const btnText = document.getElementById("detectBtnText");
+  const btnSpinner = document.getElementById("detectBtnSpinner");
+
+  let activeFile = null;
+
+  function showError(msg) {
+    errorBox.textContent = msg;
+    errorBox.classList.remove("d-none");
+  }
+
+  function clearError() {
+    errorBox.textContent = "";
+    errorBox.classList.add("d-none");
+  }
+
+  function handleSelectedFile(file) {
+    clearError();
+    if (!file) return;
+    const validTypes = ["image/jpeg", "image/png"];
+    const extOk = /\.(jpe?g|png)$/i.test(file.name);
+    if (!validTypes.includes(file.type) && !extOk) {
+      showError("Invalid file format. Please upload a JPG, JPEG, or PNG road image.");
+      return;
+    }
+    activeFile = file;
+    selectedFileName.textContent = `${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`;
+    const reader = new FileReader();
+    reader.onload = function (evt) {
+      previewImg.src = evt.target.result;
+      previewBox.classList.remove("d-none");
+    };
+    reader.readAsDataURL(file);
+  }
+
+  dropzone.addEventListener("click", () => fileInput.click());
+  dropzone.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      fileInput.click();
+    }
+  });
+
+  fileInput.addEventListener("change", (e) => {
+    if (e.target.files && e.target.files[0]) {
+      handleSelectedFile(e.target.files[0]);
+    }
+  });
+
+  ["dragenter", "dragover"].forEach((evtName) => {
+    dropzone.addEventListener(evtName, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dropzone.classList.add("dragover");
+    });
+  });
+
+  ["dragleave", "drop"].forEach((evtName) => {
+    dropzone.addEventListener(evtName, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dropzone.classList.remove("dragover");
+    });
+  });
+
+  dropzone.addEventListener("drop", (e) => {
+    const dt = e.dataTransfer;
+    if (dt && dt.files && dt.files[0]) {
+      fileInput.files = dt.files;
+      handleSelectedFile(dt.files[0]);
+    }
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    clearError();
+
+    const fileToUpload = activeFile || (fileInput.files && fileInput.files[0]);
+    if (!fileToUpload) {
+      showError("Please select or drop a JPG/PNG road image before running detection.");
+      return;
+    }
+
+    const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute("content");
+    const formData = new FormData();
+    formData.append("image", fileToUpload);
+
+    runBtn.disabled = true;
+    btnText.classList.add("d-none");
+    btnSpinner.classList.remove("d-none");
+
+    try {
+      const response = await fetch("{{ url_for('detection.api_detect') }}", {
+        method: "POST",
+        headers: { "X-CSRFToken": csrfToken },
+        body: formData,
+      });
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        showError(data.error || "Detection failed. Check model configuration and image integrity.");
+        return;
+      }
+
+      document.getElementById("emptyResultsState").classList.add("d-none");
+      document.getElementById("resultsContainer").classList.remove("d-none");
+      document.getElementById("resultActionButtons").classList.remove("d-none");
+
+      const cacheBust = `?t=${Date.now()}`;
+      document.getElementById("originalResultImg").src = data.original_image_url + cacheBust;
+      document.getElementById("annotatedResultImg").src = data.annotated_image_url + cacheBust;
+      document.getElementById("downloadAnnotatedBtn").href = data.download_url;
+      document.getElementById("viewAssessmentBtn").href = data.assessment_url;
+      document.getElementById("attachReportBtn").href = data.submit_report_url;
+
+      document.getElementById("metricCount").textContent = data.total_detections;
+      document.getElementById("metricTime").textContent = `${data.processing_time_ms} ms`;
+      const meanPct = data.detections.length
+        ? `${(data.assessment.mean_confidence * 100).toFixed(1)}%`
+        : "0.0%";
+      document.getElementById("metricConf").textContent = meanPct;
+
+      const sev = data.assessment.severity || "LOW";
+      document.getElementById("metricSeverity").innerHTML =
+        `<span class="rg-badge rg-sev-${sev.toLowerCase()}">${sev}</span>`;
+
+      const tbody = document.getElementById("detectionsTableBody");
+      tbody.innerHTML = "";
+      if (!data.detections.length) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="4" class="text-center text-secondary py-3">
+              No road damage bounding boxes exceeded the configured confidence threshold.
+            </td>
+          </tr>`;
+      } else {
+        data.detections.forEach((det, idx) => {
+          const row = document.createElement("tr");
+          row.innerHTML = `
+            <td class="font-mono text-secondary">${idx + 1}</td>
+            <td><span class="fw-semibold text-white"></span></td>
+            <td>
+              <div class="d-flex align-items-center gap-2">
+                <span class="font-mono fw-semibold text-info">${det.confidence_pct}%</span>
+                <div class="progress flex-grow-1" style="height: 6px; min-width: 70px; background: rgba(148,163,184,0.16);">
+                  <div class="progress-bar bg-info" style="width: ${det.confidence_pct}%;"></div>
+                </div>
+              </div>
+            </td>
+            <td class="font-mono small text-secondary">[${det.bbox.join(", ")}]</td>
+          `;
+          row.querySelector("span.fw-semibold").textContent = det.class_label;
+          tbody.appendChild(row);
+        });
+      }
+    } catch (err) {
+      showError("Network or server error occurred while running AI detection.");
+    } finally {
+      runBtn.disabled = false;
+      btnText.classList.remove("d-none");
+      btnSpinner.classList.add("d-none");
+    }
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,240 @@
+{% extends "base.html" %}
+{% set is_landing = false %}
+
+{% block title %}Submit Damage Report — RoadGuard AI{% endblock %}
+{% block page_heading %}Submit Road Damage Report{% endblock %}
+{% block page_subheading %}Log civic road defects into SQLite with optional AI detections &amp; GPS coordinates{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+{% endblock %}
+
+{% block content %}
+{% if submitted_report %}
+<div class="rg-card p-4 mb-4 border-success" style="background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.45) !important;">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+    <div>
+      <div class="d-flex align-items-center gap-2 mb-1">
+        <i class="bi bi-check-circle-fill text-success fs-4"></i>
+        <h2 class="h5 fw-bold text-white mb-0">Damage Report Registered Successfully</h2>
+      </div>
+      <div class="small text-secondary">
+        Report ID: <span class="font-mono fw-bold text-info">{{ submitted_report.report_id }}</span>
+        • Road: <strong class="text-white">{{ submitted_report.road_name }}</strong>
+        • Severity: <span class="rg-badge rg-sev-{{ submitted_report.severity | lower }}">{{ submitted_report.severity }}</span>
+      </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a href="{{ url_for('reports.report_details', report_id=submitted_report.report_id) }}" class="btn btn-sm btn-rg-primary">
+        <i class="bi bi-eye me-1"></i>View Report Details
+      </a>
+      <a href="{{ url_for('reports.download_report_pdf', report_id=submitted_report.report_id) }}" class="btn btn-sm btn-rg-outline">
+        <i class="bi bi-file-earmark-pdf me-1"></i>Download PDF
+      </a>
+      <a href="{{ url_for('map.damage_map') }}" class="btn btn-sm btn-outline-light">
+        <i class="bi bi-geo-alt me-1"></i>View Map
+      </a>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="rg-card">
+      <div class="rg-card-header">
+        <h2 class="h6 fw-bold mb-0 text-white"><i class="bi bi-journal-plus text-info me-2"></i>Road Damage Complaint Form</h2>
+        <span class="small text-secondary">* Required fields</span>
+      </div>
+      <div class="rg-card-body">
+        <form method="POST" action="{{ url_for('reports.submit_report') }}" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="run_id" id="runIdInput" value="{{ attached_run.run_id if attached_run else form_data.get('run_id', '') }}">
+
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label for="reporterName" class="form-label">Reporter Name *</label>
+              <input type="text" class="form-control" id="reporterName" name="reporter_name" required maxlength="120"
+                     value="{{ form_data.get('reporter_name', '') }}" placeholder="e.g., Rohan Patel">
+            </div>
+            <div class="col-md-6">
+              <label for="roadName" class="form-label">Road Name *</label>
+              <input type="text" class="form-control" id="roadName" name="road_name" required maxlength="200"
+                     value="{{ form_data.get('road_name', '') }}" placeholder="e.g., SG Highway Service Road">
+            </div>
+
+            <div class="col-md-4">
+              <label for="locality" class="form-label">Locality / Area *</label>
+              <input type="text" class="form-control" id="locality" name="locality" required maxlength="150"
+                     value="{{ form_data.get('locality', '') }}" placeholder="e.g., Bodakdev">
+            </div>
+            <div class="col-md-4">
+              <label for="city" class="form-label">City *</label>
+              <input type="text" class="form-control" id="city" name="city" required maxlength="100"
+                     value="{{ form_data.get('city', 'Ahmedabad') }}" placeholder="e.g., Ahmedabad">
+            </div>
+            <div class="col-md-4">
+              <label for="state" class="form-label">State *</label>
+              <input type="text" class="form-control" id="state" name="state" required maxlength="100"
+                     value="{{ form_data.get('state', 'Gujarat') }}" placeholder="e.g., Gujarat">
+            </div>
+
+            <div class="col-md-6">
+              <label for="latitude" class="form-label">Latitude (Optional)</label>
+              <input type="number" step="any" min="-90" max="90" class="form-control font-mono" id="latitude" name="latitude"
+                     value="{{ prefill_lat or form_data.get('latitude', '') }}" placeholder="e.g., 23.0225">
+            </div>
+            <div class="col-md-6">
+              <label for="longitude" class="form-label">Longitude (Optional)</label>
+              <input type="number" step="any" min="-180" max="180" class="form-control font-mono" id="longitude" name="longitude"
+                     value="{{ prefill_lng or form_data.get('longitude', '') }}" placeholder="e.g., 72.5714">
+            </div>
+
+            <div class="col-12">
+              <label class="form-label small text-info mb-1">
+                <i class="bi bi-geo me-1"></i>Optional Map Pin Picker (click map to populate coordinates — leave blank if unknown)
+              </label>
+              <div id="pickerMiniMap" class="rg-mini-map"></div>
+            </div>
+
+            <div class="col-12">
+              <label for="description" class="form-label">Damage Description</label>
+              <textarea class="form-control" id="description" name="description" rows="3"
+                        placeholder="Describe traffic hazard, lane location, or surrounding landmarks...">{{ form_data.get('description', '') }}</textarea>
+            </div>
+
+            <div class="col-md-6">
+              <label for="imageUpload" class="form-label">
+                Road Damage Photograph {% if not attached_run %}*{% else %}(Optional Override){% endif %}
+              </label>
+              <input type="file" class="form-control" id="imageUpload" name="image" accept=".jpg,.jpeg,.png,image/jpeg,image/png">
+              <div class="form-text text-secondary">
+                {% if model_status.configured %}
+                  New uploads are automatically scanned by the trained YOLOv8 model.
+                {% else %}
+                  Model weights are not configured; uploaded photo is saved without fabricated AI detections.
+                {% endif %}
+              </div>
+            </div>
+
+            <div class="col-md-3">
+              <label for="manualCategory" class="form-label">Damage Category (Fallback)</label>
+              <select id="manualCategory" name="manual_category" class="form-select">
+                <option value="">Auto / Unassessed</option>
+                {% for code, meta in damage_classes.items() %}
+                  <option value="{{ meta.label }}" {% if form_data.get('manual_category') == meta.label %}selected{% endif %}>{{ meta.label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label for="manualSeverity" class="form-label">Severity (Fallback)</label>
+              <select id="manualSeverity" name="manual_severity" class="form-select">
+                {% for sev in valid_severities %}
+                  <option value="{{ sev }}" {% if form_data.get('manual_severity', 'MEDIUM') == sev %}selected{% endif %}>{{ sev }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+
+          <div class="d-flex flex-wrap gap-2 mt-4">
+            <button type="submit" class="btn btn-rg-primary px-4">
+              <i class="bi bi-send-check me-2"></i>Submit Damage Report
+            </button>
+            <a href="{{ url_for('detection.detection_page') }}" class="btn btn-rg-outline">
+              <i class="bi bi-cpu me-1"></i>Run AI Detection First
+            </a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Attached AI Results Column -->
+  <div class="col-lg-4 d-flex flex-column gap-4">
+    <div class="rg-card">
+      <div class="rg-card-header">
+        <h2 class="h6 fw-bold mb-0 text-white"><i class="bi bi-paperclip text-info me-2"></i>Attached AI Results</h2>
+      </div>
+      <div class="rg-card-body">
+        {% if attached_run %}
+          <div class="alert alert-info border-0 small mb-3">
+            AI detection session <code class="fw-bold">{{ attached_run.run_id[:8] }}...</code> is attached to this report.
+          </div>
+          <div class="rg-image-frame mb-3" style="min-height: 180px;">
+            <img src="{{ url_for('static', filename=attached_run.annotated_image_path or attached_run.original_image_path) }}" alt="Attached detection">
+          </div>
+          <div class="small d-flex justify-content-between mb-1">
+            <span class="text-secondary">Category:</span>
+            <strong class="text-white">{{ attached_run.assessment.primary_category }}</strong>
+          </div>
+          <div class="small d-flex justify-content-between mb-1">
+            <span class="text-secondary">Detections:</span>
+            <strong class="font-mono text-info">{{ attached_run.total_detections }}</strong>
+          </div>
+          <div class="small d-flex justify-content-between mb-3">
+            <span class="text-secondary">Estimated Severity:</span>
+            <span class="rg-badge rg-sev-{{ attached_run.assessment.severity | lower }}">{{ attached_run.assessment.severity }}</span>
+          </div>
+          <a href="{{ url_for('reports.submit_report') }}" class="btn btn-sm btn-outline-secondary w-100">
+            Detach AI Session
+          </a>
+        {% else %}
+          <p class="small text-secondary mb-3">
+            No AI detection session is currently attached. You can attach a recent session below or upload a photo directly.
+          </p>
+          {% if recent_runs %}
+            <div class="list-group list-group-flush">
+              {% for run in recent_runs %}
+              <a href="{{ url_for('reports.submit_report', run_id=run.run_id) }}"
+                 class="list-group-item list-group-item-action bg-transparent text-light border-secondary-subtle px-0 py-2 d-flex justify-content-between align-items-center">
+                <div>
+                  <div class="small fw-semibold">{{ run.assessment.primary_category }}</div>
+                  <div class="small text-muted font-mono">{{ run.run_id[:8] }} • {{ run.total_detections }} det.</div>
+                </div>
+                <span class="btn btn-sm btn-rg-outline">Attach</span>
+              </a>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function () {
+  "use strict";
+  const latInput = document.getElementById("latitude");
+  const lngInput = document.getElementById("longitude");
+  const initialLat = parseFloat(latInput.value) || 23.0225;
+  const initialLng = parseFloat(lngInput.value) || 72.5714;
+
+  const map = L.map("pickerMiniMap").setView([initialLat, initialLng], 12);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "&copy; OpenStreetMap contributors",
+  }).addTo(map);
+
+  let marker = null;
+  if (latInput.value && lngInput.value) {
+    marker = L.marker([initialLat, initialLng]).addTo(map);
+  }
+
+  map.on("click", function (evt) {
+    const lat = evt.latlng.lat.toFixed(6);
+    const lng = evt.latlng.lng.toFixed(6);
+    latInput.value = lat;
+    lngInput.value = lng;
+    if (marker) {
+      marker.setLatLng(evt.latlng);
+    } else {
+      marker = L.marker(evt.latlng).addTo(map);
+    }
+  });
+})();
+</script>
+{% endblock %}

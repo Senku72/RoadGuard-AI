@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% set is_landing = false %}
+
+{% block title %}Report Management — RoadGuard AI{% endblock %}
+{% block page_heading %}Road Damage Report Management{% endblock %}
+{% block page_subheading %}Search, filter, inspect, and manage municipal road repair tickets{% endblock %}
+
+{% block content %}
+<div class="rg-card p-3 mb-4">
+  <form method="GET" action="{{ url_for('reports.manage_reports') }}" class="row g-2 align-items-end">
+    <div class="col-12 col-lg-4">
+      <label for="searchQ" class="form-label small mb-1">Search by Report ID, Road Name, or Locality</label>
+      <input type="text" id="searchQ" name="q" class="form-control form-control-sm" value="{{ search_q }}"
+             placeholder="e.g., RG-2026... or SG Highway">
+    </div>
+    <div class="col-6 col-md-4 col-lg-3">
+      <label for="severitySelect" class="form-label small mb-1">Severity</label>
+      <select id="severitySelect" name="severity" class="form-select form-select-sm">
+        <option value="">All Severities</option>
+        {% for sev in valid_severities %}
+          <option value="{{ sev }}" {% if severity_filter == sev %}selected{% endif %}>{{ sev }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-4 col-lg-3">
+      <label for="statusSelect" class="form-label small mb-1">Status</label>
+      <select id="statusSelect" name="status" class="form-select form-select-sm">
+        <option value="">All Statuses</option>
+        {% for st in valid_statuses %}
+          <option value="{{ st }}" {% if status_filter == st %}selected{% endif %}>{{ st }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-12 col-md-4 col-lg-2 d-flex gap-2">
+      <button type="submit" class="btn btn-sm btn-rg-primary flex-grow-1">Filter</button>
+      <a href="{{ url_for('reports.manage_reports') }}" class="btn btn-sm btn-rg-outline">Clear</a>
+    </div>
+  </form>
+</div>
+
+<div class="rg-card">
+  <div class="rg-card-header">
+    <h2 class="h6 fw-bold mb-0 text-white">Submitted Reports ({{ reports | length }})</h2>
+    <a href="{{ url_for('reports.submit_report') }}" class="btn btn-sm btn-rg-primary">
+      <i class="bi bi-plus-lg me-1"></i>New Report
+    </a>
+  </div>
+  <div class="table-responsive">
+    <table class="table rg-table table-hover align-middle">
+      <thead>
+        <tr>
+          <th>Report ID</th>
+          <th>Reporter</th>
+          <th>Location</th>
+          <th>Category</th>
+          <th>Severity</th>
+          <th>Status</th>
+          <th>Submitted</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if reports %}
+          {% for rep in reports %}
+          <tr>
+            <td>
+              <a href="{{ url_for('reports.report_details', report_id=rep.report_id) }}" class="font-mono fw-semibold text-info">
+                {{ rep.report_id }}
+              </a>
+            </td>
+            <td>{{ rep.reporter_name }}</td>
+            <td>
+              <div class="fw-semibold text-white">{{ rep.road_name }}</div>
+              <div class="small text-secondary">{{ rep.locality }}, {{ rep.city }}, {{ rep.state }}</div>
+            </td>
+            <td class="small">{{ rep.damage_category }}</td>
+            <td><span class="rg-badge rg-sev-{{ rep.severity | lower }}">{{ rep.severity }}</span></td>
+            <td>
+              {% set status_slug = rep.status | lower | replace(' ', '-') %}
+              <span class="rg-badge rg-status-{{ status_slug }}">{{ rep.status }}</span>
+            </td>
+            <td class="small font-mono text-secondary">{{ rep.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+            <td>
+              <div class="d-flex gap-2">
+                <a href="{{ url_for('reports.report_details', report_id=rep.report_id) }}" class="btn btn-sm btn-rg-outline">
+                  Inspect
+                </a>
+                <a href="{{ url_for('reports.download_report_pdf', report_id=rep.report_id) }}" class="btn btn-sm btn-outline-light" title="Download PDF">
+                  <i class="bi bi-file-earmark-pdf"></i>
+                </a>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td colspan="8" class="text-center text-secondary py-5">
+              No road damage reports match your current filter.
+            </td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

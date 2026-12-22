@@ -1,0 +1,403 @@
+{% extends "base.html" %}
+{% set is_landing = false %}
+
+{% block title %}Admin Dashboard — RoadGuard AI{% endblock %}
+{% block page_heading %}Admin Analytics Dashboard{% endblock %}
+{% block page_subheading %}Real-time SQLite KPIs, road defect distributions &amp; repair trends{% endblock %}
+
+{% block content %}
+<!-- Filter Controls -->
+<div class="rg-card p-3 mb-4">
+  <form id="dashboardFilterForm" class="row g-2 align-items-end">
+    <div class="col-12 col-lg-4">
+      <label for="dashSearch" class="form-label small mb-1">Search Road / Report ID / City</label>
+      <input type="text" id="dashSearch" name="q" class="form-control form-control-sm" value="{{ search_q }}" placeholder="Search reports...">
+    </div>
+    <div class="col-6 col-md-3 col-lg-2">
+      <label for="dashSeverity" class="form-label small mb-1">Severity</label>
+      <select id="dashSeverity" name="severity" class="form-select form-select-sm">
+        <option value="">All Severities</option>
+        {% for sev in valid_severities %}
+          <option value="{{ sev }}" {% if severity_filter == sev %}selected{% endif %}>{{ sev }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-3 col-lg-2">
+      <label for="dashStartDate" class="form-label small mb-1">From Date</label>
+      <input type="date" id="dashStartDate" name="start_date" class="form-control form-control-sm" value="{{ start_date }}">
+    </div>
+    <div class="col-6 col-md-3 col-lg-2">
+      <label for="dashEndDate" class="form-label small mb-1">To Date</label>
+      <input type="date" id="dashEndDate" name="end_date" class="form-control form-control-sm" value="{{ end_date }}">
+    </div>
+    <div class="col-6 col-md-3 col-lg-2 d-flex gap-2">
+      <button type="submit" class="btn btn-sm btn-rg-primary flex-grow-1">Apply</button>
+      <button type="button" id="dashResetBtn" class="btn btn-sm btn-rg-outline">Reset</button>
+    </div>
+  </form>
+</div>
+
+<!-- 6 KPI Cards -->
+{% set k = dashboard_data.kpis %}
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="rg-card rg-kpi-card h-100">
+      <div class="rg-kpi-label">Total Reports</div>
+      <div id="kpiTotalReports" class="rg-kpi-value font-mono">{{ k.total_reports }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="rg-card rg-kpi-card h-100">
+      <div class="rg-kpi-label">Detections</div>
+      <div id="kpiTotalDetections" class="rg-kpi-value font-mono text-info">{{ k.total_detections }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="rg-card rg-kpi-card h-100">
+      <div class="rg-kpi-label">High Severity</div>
+      <div id="kpiHighSeverity" class="rg-kpi-value font-mono text-danger">{{ k.high_severity }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="rg-card rg-kpi-card h-100">
+      <div class="rg-kpi-label">Pending</div>
+      <div id="kpiPending" class="rg-kpi-value font-mono text-warning">{{ k.pending_reports }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="rg-card rg-kpi-card h-100">
+      <div class="rg-kpi-label">In Progress</div>
+      <div id="kpiInProgress" class="rg-kpi-value font-mono text-info">{{ k.in_progress_reports }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="rg-card rg-kpi-card h-100">
+      <div class="rg-kpi-label">Resolved</div>
+      <div id="kpiResolved" class="rg-kpi-value font-mono text-success">{{ k.resolved_reports }}</div>
+    </div>
+  </div>
+</div>
+
+<!-- Chart.js Analytics Grid -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="rg-card h-100">
+      <div class="rg-card-header">
+        <h2 class="h6 fw-bold mb-0 text-white">Damage Category Distribution</h2>
+        <span class="small text-secondary">SQLite Live Query</span>
+      </div>
+      <div class="rg-card-body">
+        <div class="rg-chart-box"><canvas id="categoryChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-3 col-md-6">
+    <div class="rg-card h-100">
+      <div class="rg-card-header">
+        <h2 class="h6 fw-bold mb-0 text-white">Severity Split</h2>
+      </div>
+      <div class="rg-card-body">
+        <div class="rg-chart-box"><canvas id="severityChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-3 col-md-6">
+    <div class="rg-card h-100">
+      <div class="rg-card-header">
+        <h2 class="h6 fw-bold mb-0 text-white">Report Status</h2>
+      </div>
+      <div class="rg-card-body">
+        <div class="rg-chart-box"><canvas id="statusChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="rg-card h-100">
+      <div class="rg-card-header">
+        <h2 class="h6 fw-bold mb-0 text-white">Monthly Reports</h2>
+      </div>
+      <div class="rg-card-body">
+        <div class="rg-chart-box"><canvas id="monthlyChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="rg-card h-100">
+      <div class="rg-card-header">
+        <h2 class="h6 fw-bold mb-0 text-white">Damage Trends Over Time</h2>
+      </div>
+      <div class="rg-card-body">
+        <div class="rg-chart-box"><canvas id="trendsChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Recent Reports Table -->
+<div class="rg-card">
+  <div class="rg-card-header">
+    <h2 class="h6 fw-bold mb-0 text-white"><i class="bi bi-table text-info me-2"></i>Recent Damage Reports</h2>
+    <a href="{{ url_for('reports.manage_reports') }}" class="btn btn-sm btn-rg-outline">Manage All Reports</a>
+  </div>
+  <div class="table-responsive">
+    <table class="table rg-table table-hover align-middle">
+      <thead>
+        <tr>
+          <th>Report ID</th>
+          <th>Road &amp; Locality</th>
+          <th>Category</th>
+          <th>Detections</th>
+          <th>Severity</th>
+          <th>Status</th>
+          <th>Submitted</th>
+        </tr>
+      </thead>
+      <tbody id="recentReportsBody">
+        {% if dashboard_data.recent_reports %}
+          {% for rep in dashboard_data.recent_reports %}
+          <tr>
+            <td>
+              <a href="{{ url_for('reports.report_details', report_id=rep.report_id) }}" class="font-mono fw-semibold text-info">
+                {{ rep.report_id }}
+              </a>
+            </td>
+            <td>
+              <div class="fw-semibold text-white">{{ rep.road_name }}</div>
+              <div class="small text-secondary">{{ rep.locality }}, {{ rep.city }}</div>
+            </td>
+            <td class="small">{{ rep.damage_category }}</td>
+            <td class="font-mono">{{ rep.detection_count }}</td>
+            <td><span class="rg-badge rg-sev-{{ rep.severity | lower }}">{{ rep.severity }}</span></td>
+            <td>
+              {% set status_slug = rep.status | lower | replace(' ', '-') %}
+              <span class="rg-badge rg-status-{{ status_slug }}">{{ rep.status }}</span>
+            </td>
+            <td class="small text-secondary font-mono">{{ rep.created_at }}</td>
+          </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td colspan="7" class="text-center text-secondary py-4">
+              No road damage reports found in SQLite matching the selected filters.
+              <a href="{{ url_for('reports.submit_report') }}" class="ms-1">Submit the first report</a>.
+            </td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  const initialData = {{ dashboard_data | tojson }};
+  let latestPayload = initialData;
+  const charts = {};
+
+  function syncChartTheme() {
+    const theme = document.documentElement.getAttribute("data-rg-theme") || "dark";
+    if (theme === "light") {
+      Chart.defaults.color = "#475569";
+      Chart.defaults.borderColor = "rgba(15, 23, 42, 0.1)";
+    } else {
+      Chart.defaults.color = "#94a3b8";
+      Chart.defaults.borderColor = "rgba(148, 163, 184, 0.14)";
+    }
+  }
+
+  syncChartTheme();
+
+  function buildCharts(payload) {
+    latestPayload = payload;
+    syncChartTheme();
+    const c = payload.charts;
+
+    const commonBarOpts = {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+    };
+
+    if (charts.category) charts.category.destroy();
+    charts.category = new Chart(document.getElementById("categoryChart"), {
+      type: "bar",
+      data: {
+        labels: c.category_distribution.labels,
+        datasets: [{
+          label: "Instances",
+          data: c.category_distribution.values,
+          backgroundColor: ["#00e5ff", "#ffb300", "#d946ef", "#ff4d6d", "#38bdf8", "#818cf8"],
+          borderRadius: 6,
+        }],
+      },
+      options: commonBarOpts,
+    });
+
+    if (charts.severity) charts.severity.destroy();
+    charts.severity = new Chart(document.getElementById("severityChart"), {
+      type: "doughnut",
+      data: {
+        labels: c.severity_distribution.labels,
+        datasets: [{
+          data: c.severity_distribution.values,
+          backgroundColor: ["#10b981", "#f59e0b", "#ef4444"],
+          borderWidth: 0,
+        }],
+      },
+      options: { responsive: true, maintainAspectRatio: false, cutout: "64%" },
+    });
+
+    if (charts.status) charts.status.destroy();
+    charts.status = new Chart(document.getElementById("statusChart"), {
+      type: "doughnut",
+      data: {
+        labels: c.status_distribution.labels,
+        datasets: [{
+          data: c.status_distribution.values,
+          backgroundColor: ["#f59e0b", "#0ea5e9", "#10b981"],
+          borderWidth: 0,
+        }],
+      },
+      options: { responsive: true, maintainAspectRatio: false, cutout: "64%" },
+    });
+
+    if (charts.monthly) charts.monthly.destroy();
+    charts.monthly = new Chart(document.getElementById("monthlyChart"), {
+      type: "bar",
+      data: {
+        labels: c.monthly_reports.labels.length ? c.monthly_reports.labels : ["No Data"],
+        datasets: [{
+          label: "Reports",
+          data: c.monthly_reports.values.length ? c.monthly_reports.values : [0],
+          backgroundColor: "#0ea5e9",
+          borderRadius: 6,
+        }],
+      },
+      options: commonBarOpts,
+    });
+
+    if (charts.trends) charts.trends.destroy();
+    const tLabels = c.damage_trends.labels.length ? c.damage_trends.labels : ["No Data"];
+    charts.trends = new Chart(document.getElementById("trendsChart"), {
+      type: "line",
+      data: {
+        labels: tLabels,
+        datasets: [
+          {
+            label: "Reports",
+            data: c.damage_trends.labels.length ? c.damage_trends.reports : [0],
+            borderColor: "#38bdf8",
+            backgroundColor: "rgba(56, 189, 248, 0.15)",
+            tension: 0.3,
+            fill: true,
+          },
+          {
+            label: "Detections",
+            data: c.damage_trends.labels.length ? c.damage_trends.detections : [0],
+            borderColor: "#00e5ff",
+            tension: 0.3,
+          },
+          {
+            label: "High Severity",
+            data: c.damage_trends.labels.length ? c.damage_trends.high_severity : [0],
+            borderColor: "#ef4444",
+            tension: 0.3,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+      },
+    });
+  }
+
+  function renderPayload(payload) {
+    const k = payload.kpis;
+    document.getElementById("kpiTotalReports").textContent = k.total_reports;
+    document.getElementById("kpiTotalDetections").textContent = k.total_detections;
+    document.getElementById("kpiHighSeverity").textContent = k.high_severity;
+    document.getElementById("kpiPending").textContent = k.pending_reports;
+    document.getElementById("kpiInProgress").textContent = k.in_progress_reports;
+    document.getElementById("kpiResolved").textContent = k.resolved_reports;
+
+    buildCharts(payload);
+
+    const tbody = document.getElementById("recentReportsBody");
+    tbody.innerHTML = "";
+    if (!payload.recent_reports.length) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="7" class="text-center text-secondary py-4">
+            No road damage reports found in SQLite matching the selected filters.
+          </td>
+        </tr>`;
+      return;
+    }
+
+    payload.recent_reports.forEach((rep) => {
+      const rawSev = (rep.severity || "low").toLowerCase();
+      const sevSlug = ["low", "medium", "high"].includes(rawSev) ? rawSev : "low";
+      const rawStatus = (rep.status || "pending").toLowerCase().replace(/\s+/g, "-");
+      const statusSlug = ["pending", "in-progress", "resolved"].includes(rawStatus) ? rawStatus : "pending";
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><a class="font-mono fw-semibold text-info" href="/reports/${encodeURIComponent(rep.report_id)}"></a></td>
+        <td><div class="fw-semibold text-white"></div><div class="small text-secondary"></div></td>
+        <td class="small"></td>
+        <td class="font-mono"></td>
+        <td><span class="rg-badge rg-sev-${sevSlug}"></span></td>
+        <td><span class="rg-badge rg-status-${statusSlug}"></span></td>
+        <td class="small text-secondary font-mono"></td>
+      `;
+      tr.querySelector("a").textContent = rep.report_id;
+      tr.children[1].children[0].textContent = rep.road_name;
+      tr.children[1].children[1].textContent = `${rep.locality}, ${rep.city}`;
+      tr.children[2].textContent = rep.damage_category;
+      tr.children[3].textContent = rep.detection_count;
+      tr.children[4].querySelector("span").textContent = rep.severity;
+      tr.children[5].querySelector("span").textContent = rep.status;
+      tr.children[6].textContent = rep.created_at;
+      tbody.appendChild(tr);
+    });
+  }
+
+  buildCharts(initialData);
+
+  const filterForm = document.getElementById("dashboardFilterForm");
+  filterForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const params = new URLSearchParams(new FormData(filterForm));
+    const res = await fetch(`{{ url_for('admin.api_dashboard_stats') }}?${params.toString()}`);
+    if (res.ok) {
+      const data = await res.json();
+      renderPayload(data);
+    }
+  });
+
+  document.getElementById("dashResetBtn").addEventListener("click", async () => {
+    filterForm.reset();
+    document.getElementById("dashSearch").value = "";
+    document.getElementById("dashSeverity").value = "";
+    document.getElementById("dashStartDate").value = "";
+    document.getElementById("dashEndDate").value = "";
+    const res = await fetch("{{ url_for('admin.api_dashboard_stats') }}");
+    if (res.ok) {
+      renderPayload(await res.json());
+    }
+  });
+
+  window.addEventListener("rg-theme-changed", () => {
+    buildCharts(latestPayload);
+  });
+})();
+</script>
+{% endblock %}

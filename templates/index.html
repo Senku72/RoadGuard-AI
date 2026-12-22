@@ -1,0 +1,276 @@
+{% extends "base.html" %}
+{% set is_landing = true %}
+
+{% block title %}RoadGuard AI — Making Roads Safer with Artificial Intelligence{% endblock %}
+
+{% block landing_content %}
+<!-- Hero Section -->
+<section class="rg-hero">
+  <div class="container py-5">
+    <div class="row align-items-center g-5">
+      <div class="col-lg-8">
+        <div class="rg-hero-badge mb-4">
+          <i class="bi bi-cpu-fill"></i>
+          <span>RDD2022 + Ultralytics YOLOv8 Civic Infrastructure AI</span>
+        </div>
+        <h1 class="display-4 fw-extrabold lh-sm mb-3 text-white">
+          Making Roads Safer with <span class="rg-gradient-text">Artificial Intelligence</span>
+        </h1>
+        <p class="lead text-light opacity-75 mb-4" style="max-width: 670px;">
+          RoadGuard AI empowers municipalities, civil engineers, and citizens to automatically
+          detect potholes and pavement cracks from road imagery, estimate explainable repair
+          severity, map hazard coordinates, and generate actionable maintenance PDF reports.
+        </p>
+
+        <div class="d-flex flex-wrap gap-3 mb-4">
+          <a href="{{ url_for('detection.detection_page') }}" class="btn btn-rg-primary btn-lg px-4 py-3">
+            <i class="bi bi-radar me-2"></i>Start Detection
+          </a>
+          <a href="{{ url_for('admin.dashboard') }}" class="btn btn-rg-outline btn-lg px-4 py-3">
+            <i class="bi bi-bar-chart-line me-2"></i>Explore Dashboard
+          </a>
+          <a href="{{ url_for('reports.submit_report') }}" class="btn btn-outline-light btn-lg px-4 py-3 rounded-3">
+            <i class="bi bi-flag me-2"></i>Submit Report
+          </a>
+        </div>
+
+        <!-- Live System Snapshot (strictly from SQLite & model check) -->
+        <div class="d-flex flex-wrap gap-3 pt-2">
+          <div class="rg-card px-3 py-2 d-flex align-items-center gap-2">
+            <i class="bi bi-circle-fill small {% if model_status.configured %}text-success{% else %}text-warning{% endif %}"></i>
+            <span class="small text-secondary">AI Model:</span>
+            <span class="small fw-semibold text-white">
+              {% if model_status.configured %}Trained RDD2022 Ready{% else %}Model Not Configured{% endif %}
+            </span>
+          </div>
+          <div class="rg-card px-3 py-2 d-flex align-items-center gap-2">
+            <i class="bi bi-database text-info"></i>
+            <span class="small text-secondary">Logged Reports:</span>
+            <span class="small fw-bold font-mono text-white">{{ stats.total_reports }}</span>
+          </div>
+          <div class="rg-card px-3 py-2 d-flex align-items-center gap-2">
+            <i class="bi bi-bounding-box text-info"></i>
+            <span class="small text-secondary">Saved Detections:</span>
+            <span class="small fw-bold font-mono text-white">{{ stats.total_detections }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Features Section -->
+<section class="rg-section">
+  <div class="container">
+    <div class="text-center mb-5">
+      <span class="text-info text-uppercase small fw-bold letter-spacing-1">Core Capabilities</span>
+      <h2 class="h1 fw-bold text-white mt-2">End-to-End Smart City Road Management</h2>
+      <p class="text-secondary mx-auto" style="max-width: 640px;">
+        Built around the official RDD2022 benchmark and engineered for practical municipal maintenance workflows.
+      </p>
+    </div>
+
+    <div class="row g-4">
+      <div class="col-md-6 col-lg-4">
+        <div class="rg-card rg-card-hover h-100 p-4">
+          <div class="rg-kpi-icon mb-3"><i class="bi bi-eye"></i></div>
+          <h3 class="h5 fw-bold text-white">YOLOv8 Damage Detection</h3>
+          <p class="text-secondary small mb-0">
+            Detects Longitudinal Cracks (D00), Transverse Cracks (D10), Alligator Cracks (D20),
+            and Potholes (D40) with annotated bounding boxes and confidence percentages.
+          </p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="rg-card rg-card-hover h-100 p-4">
+          <div class="rg-kpi-icon mb-3"><i class="bi bi-shield-exclamation"></i></div>
+          <h3 class="h5 fw-bold text-white">Explainable Severity Scoring</h3>
+          <p class="text-secondary small mb-0">
+            Combines visible bounding-box coverage, damage category weights, and detection density
+            into transparent LOW, MEDIUM, and HIGH repair priority levels.
+          </p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="rg-card rg-card-hover h-100 p-4">
+          <div class="rg-kpi-icon mb-3"><i class="bi bi-geo-alt-fill"></i></div>
+          <h3 class="h5 fw-bold text-white">Interactive Damage Mapping</h3>
+          <p class="text-secondary small mb-0">
+            Plots verified report GPS coordinates over OpenStreetMap using Leaflet and Folium
+            with severity-colored pins centered on Ahmedabad, Gujarat.
+          </p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="rg-card rg-card-hover h-100 p-4">
+          <div class="rg-kpi-icon mb-3"><i class="bi bi-graph-up-arrow"></i></div>
+          <h3 class="h5 fw-bold text-white">Live SQLite Analytics</h3>
+          <p class="text-secondary small mb-0">
+            Real-time Chart.js KPIs, category distributions, monthly trends, and resolution
+            pipelines queried directly from SQLite without synthetic placeholders.
+          </p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="rg-card rg-card-hover h-100 p-4">
+          <div class="rg-kpi-icon mb-3"><i class="bi bi-kanban"></i></div>
+          <h3 class="h5 fw-bold text-white">Municipal Ticket Workflow</h3>
+          <p class="text-secondary small mb-0">
+            Search complaints by Report ID or road name, transition statuses across Pending,
+            In Progress, and Resolved, and record timestamped inspection remarks.
+          </p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="rg-card rg-card-hover h-100 p-4">
+          <div class="rg-kpi-icon mb-3"><i class="bi bi-file-earmark-pdf"></i></div>
+          <h3 class="h5 fw-bold text-white">ReportLab PDF Briefs</h3>
+          <p class="text-secondary small mb-0">
+            Generates clean, branded PDF assessment reports embedding annotated photographs,
+            bounding box tables, coordinates, and maintenance recommendations.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- How It Works Section -->
+<section class="rg-section rg-section-alt border-top border-bottom" style="border-color: var(--rg-border) !important;">
+  <div class="container">
+    <div class="text-center mb-5">
+      <span class="text-info text-uppercase small fw-bold">Workflow Pipeline</span>
+      <h2 class="h1 fw-bold text-white mt-2">How RoadGuard AI Works</h2>
+    </div>
+
+    <div class="row g-4">
+      <div class="col-md-3">
+        <div class="rg-card h-100 p-4 text-center">
+          <div class="badge bg-primary-subtle text-info border border-info-subtle font-mono mb-3 px-3 py-2">STEP 01</div>
+          <h3 class="h5 fw-bold text-white">Detect</h3>
+          <p class="text-secondary small mb-0">
+            Upload a JPG or PNG road surface image. Fine-tuned YOLOv8 weights localize cracks
+            and potholes with calibrated confidence scores.
+          </p>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="rg-card h-100 p-4 text-center">
+          <div class="badge bg-primary-subtle text-info border border-info-subtle font-mono mb-3 px-3 py-2">STEP 02</div>
+          <h3 class="h5 fw-bold text-white">Assess</h3>
+          <p class="text-secondary small mb-0">
+            Our heuristic engine calculates visual coverage and damage risk to assign LOW,
+            MEDIUM, or HIGH urgency with suggested repair actions.
+          </p>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="rg-card h-100 p-4 text-center">
+          <div class="badge bg-primary-subtle text-info border border-info-subtle font-mono mb-3 px-3 py-2">STEP 03</div>
+          <h3 class="h5 fw-bold text-white">Report &amp; Map</h3>
+          <p class="text-secondary small mb-0">
+            Attach AI findings to a civic complaint with road locality and optional coordinates,
+            generating a unique tracking ID in SQLite.
+          </p>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="rg-card h-100 p-4 text-center">
+          <div class="badge bg-primary-subtle text-info border border-info-subtle font-mono mb-3 px-3 py-2">STEP 04</div>
+          <h3 class="h5 fw-bold text-white">Repair &amp; Export</h3>
+          <p class="text-secondary small mb-0">
+            Municipal teams monitor hotspot maps, update repair statuses, log remarks,
+            and export formal PDF work-order reports.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- RDD2022 Damage Classes -->
+<section class="rg-section">
+  <div class="container">
+    <div class="row align-items-end mb-4">
+      <div class="col-md-8">
+        <span class="text-info text-uppercase small fw-bold">RDD2022 Taxonomy</span>
+        <h2 class="h2 fw-bold text-white mt-1 mb-0">Supported Road Damage Categories</h2>
+      </div>
+      <div class="col-md-4 text-md-end mt-2 mt-md-0">
+        <a href="{{ url_for('detection.detection_page') }}" class="text-info fw-semibold small">
+          Try Detection Console <i class="bi bi-arrow-right ms-1"></i>
+        </a>
+      </div>
+    </div>
+
+    <div class="row g-3">
+      {% for code, meta in damage_classes.items() %}
+      <div class="col-md-6 col-lg-3">
+        <div class="rg-card h-100 p-4">
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <span class="font-mono fw-bold px-2 py-1 rounded" style="background: rgba(14,165,233,0.12); color: {{ meta.color_hex }}; border: 1px solid {{ meta.color_hex }}55;">
+              {{ code }}
+            </span>
+            <span class="small text-muted font-mono">Class ID {{ meta.id }}</span>
+          </div>
+          <h3 class="h6 fw-bold text-white">{{ meta.name }}</h3>
+          <p class="text-secondary small mb-0">{{ meta.description }}</p>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<!-- Technology Stack Section -->
+<section class="rg-section pt-0">
+  <div class="container">
+    <div class="rg-card p-4 p-lg-5">
+      <div class="row align-items-center g-4">
+        <div class="col-lg-5">
+          <span class="text-info text-uppercase small fw-bold">Open-Source Architecture</span>
+          <h2 class="h3 fw-bold text-white mt-2">Production-Ready Technology Stack</h2>
+          <p class="text-secondary small mb-0">
+            Zero paid API dependencies. Powered by open-source computer vision, lightweight
+            relational persistence, and modern interactive web mapping.
+          </p>
+        </div>
+        <div class="col-lg-7">
+          <div class="row g-2">
+            {% set stack_items = [
+              ('Python 3.11 + Flask', 'bi-filetype-py'),
+              ('Ultralytics YOLOv8', 'bi-cpu'),
+              ('PyTorch + OpenCV', 'bi-camera-video'),
+              ('SQLAlchemy + SQLite', 'bi-database'),
+              ('Bootstrap 5 + Chart.js', 'bi-bar-chart'),
+              ('Leaflet + Folium + OSM', 'bi-map'),
+              ('ReportLab PDF Engine', 'bi-file-pdf'),
+              ('RDD2022 Benchmark', 'bi-layers')
+            ] %}
+            {% for label, icon in stack_items %}
+            <div class="col-6 col-md-3">
+              <div class="p-3 rounded-3 text-center h-100 rg-subsurface">
+                <i class="bi {{ icon }} text-info fs-5 d-block mb-1"></i>
+                <div class="small fw-semibold text-white">{{ label }}</div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Footer -->
+<footer class="py-4 border-top rg-footer">
+  <div class="container d-flex flex-column flex-md-row align-items-center justify-content-between gap-2 small text-secondary">
+    <div class="d-flex align-items-center gap-2">
+      <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="RoadGuard AI" width="24" height="24">
+      <span class="fw-semibold text-white">ROADGUARD AI</span>
+      <span>— Detect. Report. Repair.</span>
+    </div>
+    <div>Smart City Road Infrastructure Monitoring Platform • RDD2022 &amp; YOLOv8</div>
+  </div>
+</footer>
+{% endblock %}
