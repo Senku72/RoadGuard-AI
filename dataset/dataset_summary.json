@@ -1,0 +1,33 @@
+{
+  "raw_dir": "D:\\Rohan Gadher\\SUMIT winter inteernship\\RoadGuard-AI\\dataset\\raw",
+  "output_dir": "D:\\Rohan Gadher\\SUMIT winter inteernship\\RoadGuard-AI\\dataset",
+  "dataset_yaml": "D:\\Rohan Gadher\\SUMIT winter inteernship\\RoadGuard-AI\\dataset\\dataset.yaml",
+  "total_xml_scanned": 28,
+  "total_valid_samples": 28,
+  "train_samples": 22,
+  "val_samples": 6,
+  "missing_images": 0,
+  "corrupted_images": 0,
+  "skipped_empty_samples": 0,
+  "ignored_non_target_objects": 0,
+  "class_instance_counts": {
+    "D40": 12,
+    "D20": 14,
+    "D00": 81,
+    "D10": 18
+  },
+  "validation": {
+    "train": {
+      "valid_images": 22,
+      "invalid_images": 0,
+      "invalid_labels": 0,
+      "total_boxes": 100
+    },
+    "val": {
+      "valid_images": 6,
+      "invalid_images": 0,
+      "invalid_labels": 0,
+      "total_boxes": 25
+    }
+  }
+}
