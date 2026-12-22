@@ -6,6 +6,13 @@ An AI-powered **Road Damage Detection and Reporting System** built with **Flask*
 
 ---
 
+## Live Links
+
+- **GitHub Pages UI:** https://senku72.github.io/RoadGuard-AI/
+- **All-Python Streamlit App:** https://roadguard-ai-senku72.streamlit.app/
+
+---
+
 ## Internship & Academic Details
 
 - **Student Name:** Gangadiya Sumit Mukeshbhai
